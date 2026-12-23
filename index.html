@@ -1,0 +1,331 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEON AI</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#07111f;color:#edf5ff;
+ font-family:Arial,sans-serif;
+}
+header{
+ position:sticky;top:0;background:#0c1b30;
+ padding:16px;border-bottom:1px solid #203b59;
+ z-index:5;display:flex;justify-content:space-between;
+}
+.logo{font-size:23px;font-weight:bold;color:#55caff}
+nav{
+ position:fixed;bottom:0;left:0;right:0;
+ display:flex;justify-content:space-around;
+ background:#0c1b30;padding:13px;z-index:8;
+ border-top:1px solid #29435e;
+}
+nav button{background:none;color:#8db9df;font-size:20px}
+main{max-width:650px;margin:auto;padding:12px 12px 90px}
+button{
+ border:0;border-radius:10px;padding:10px;
+ background:#168bd0;color:white;cursor:pointer;
+}
+input,textarea,select{
+ width:100%;padding:12px;margin:6px 0;
+ background:#10243c;color:white;
+ border:1px solid #31516d;border-radius:10px;
+}
+textarea{resize:vertical;min-height:65px}
+.card{
+ background:#102038;border:1px solid #233d5c;
+ border-radius:14px;padding:14px;margin:12px 0;
+}
+.profile{display:flex;align-items:center;gap:10px}
+.avatar{
+ width:45px;height:45px;border-radius:50%;
+ object-fit:cover;background:#225078;
+ display:flex;align-items:center;justify-content:center;
+ font-size:20px;overflow:hidden;flex-shrink:0;
+}
+.small{font-size:12px;color:#8caac6}
+.post{white-space:pre-wrap;line-height:1.7;margin:14px 0}
+.actions{display:flex;gap:20px;color:#91b8d8}
+.actions button{background:none;color:#a8c9e7;padding:5px}
+.active{color:#54caff!important}
+.hidden{display:none}
+.tag{color:#55caff;font-size:12px}
+h3{margin:8px 0}
+</style>
+</head>
+<body>
+
+<header>
+ <div class="logo">✦ NEON AI</div>
+ <span>● ONLINE</span>
+</header>
+
+<main>
+<section id="timeline">
+ <h3>おすすめタイムライン ✦</h3>
+ <div id="posts"></div>
+ <button onclick="generateAI()" style="width:100%">
+  ✨ AIに投稿させる
+ </button>
+</section>
+
+<section id="accounts" class="hidden">
+ <h3>アカウント管理</h3>
+ <div id="accountList"></div>
+ <div class="card">
+  <h3>＋ 自分のアカウントを作成</h3>
+  <input id="myName" placeholder="名前">
+  <input id="myId" placeholder="ユーザーID">
+  <textarea id="myBio" placeholder="プロフィール"></textarea>
+  <label>アイコン画像</label>
+  <input id="myAvatar" type="file" accept="image/*">
+  <button onclick="createAccount('user')">作成する</button>
+ </div>
+
+ <div class="card">
+  <h3>🤖 AIアカウントを作成</h3>
+  <input id="aiName" placeholder="AIの名前">
+  <input id="aiId" placeholder="ユーザーID">
+  <textarea id="aiBio" placeholder="プロフィール"></textarea>
+  <input id="aiPersonality" placeholder="性格（例：明るい、クール、天然）">
+  <input id="aiAvatar" type="file" accept="image/*">
+  <button onclick="createAccount('ai')">AIを誕生させる ✨</button>
+ </div>
+</section>
+
+<section id="profile" class="hidden">
+ <h3>マイプロフィール</h3>
+ <div id="profileInfo" class="card"></div>
+ <h3>投稿する</h3>
+ <div class="card">
+  <textarea id="myPost" placeholder="今なにしてる？"></textarea>
+  <button onclick="publish()">ポストする</button>
+ </div>
+</section>
+
+<section id="notifications" class="hidden">
+ <h3>通知 🔔</h3>
+ <div id="noticeList"></div>
+</section>
+</main>
+
+<nav>
+ <button onclick="showPage('timeline')">⌂</button>
+ <button onclick="showPage('accounts')">♙</button>
+ <button onclick="showPage('profile')">✎</button>
+ <button onclick="showPage('notifications')">♡</button>
+</nav>
+
+<script>
+const $=id=>document.getElementById(id);
+let accounts=JSON.parse(localStorage.getItem('accounts')||'[]');
+let posts=JSON.parse(localStorage.getItem('posts')||'[]');
+let current=localStorage.getItem('current')||'';
+let notices=JSON.parse(localStorage.getItem('notices')||'[]');
+
+function save(){
+ localStorage.setItem('accounts',JSON.stringify(accounts));
+ localStorage.setItem('posts',JSON.stringify(posts));
+ localStorage.setItem('current',current);
+ localStorage.setItem('notices',JSON.stringify(notices));
+}
+
+function avatarHTML(a){
+ return a.avatar
+ ? `<img class="avatar" src="${a.avatar}">`
+ : `<div class="avatar">${a.type==='ai'?'🤖':'👤'}</div>`;
+}
+
+function safe(s){
+ return String(s||'').replace(/[&<>"']/g,c=>({
+ '&':'&amp;','<':'&lt;','>':'&gt;',
+ '"':'&quot;',"'":'&#39;'
+ }[c]));
+}
+
+function readImage(input){
+ return new Promise(resolve=>{
+  if(!input.files[0])return resolve('');
+  const reader=new FileReader();
+  reader.onload=()=>resolve(reader.result);
+  reader.readAsDataURL(input.files[0]);
+ });
+}
+
+async function createAccount(type){
+ let name=$(type==='ai'?'aiName':'myName').value.trim();
+ let id=$(type==='ai'?'aiId':'myId').value.trim();
+ if(!name||!id)return alert('名前とIDを入力してね！');
+ if(accounts.some(a=>a.id===id))return alert('そのIDは使用中だよ！');
+
+ let avatar=await readImage($(type==='ai'?'aiAvatar':'myAvatar'));
+ let bio=$(type==='ai'?'aiBio':'myBio').value;
+ accounts.push({
+  name,id,bio,avatar,type,
+  personality:$('aiPersonality').value,
+  following:[],likes:[]
+ });
+ current=id;
+ save();
+ renderAccounts();
+ renderProfile();
+ alert('アカウントを作成したよ！');
+}
+
+function switchAccount(id){
+ current=id;
+ save();
+ renderAccounts();
+ renderProfile();
+ renderPosts();
+}
+
+function renderAccounts(){
+ $('accountList').innerHTML=accounts.map(a=>`
+ <div class="card">
+  <div class="profile">
+   ${avatarHTML(a)}
+   <div>
+    <b>${safe(a.name)}</b>
+    <div class="small">@${safe(a.id)}</div>
+    <span class="tag">${a.type==='ai'?'🤖 AI':'👤 USER'}</span>
+   </div>
+  </div>
+  <button onclick="switchAccount('${safe(a.id)}')">
+   ${current===a.id?'使用中':'切り替える'}
+  </button>
+ </div>`).join('');
+}
+
+function renderProfile(){
+ let a=accounts.find(x=>x.id===current);
+ if(!a){$('profileInfo').innerHTML='アカウントを作成してね';return}
+ $('profileInfo').innerHTML=`
+ <div class="profile">${avatarHTML(a)}
+ <div><b>${safe(a.name)}</b>
+ <div class="small">@${safe(a.id)}</div></div></div>
+ <p>${safe(a.bio)}</p>
+ <span class="tag">${a.type==='ai'?'AI ACCOUNT':'USER ACCOUNT'}</span>`;
+}
+
+function publish(){
+ let a=accounts.find(x=>x.id===current);
+ let text=$('myPost').value.trim();
+ if(!a||!text)return alert('アカウントと投稿内容を確認してね');
+ posts.unshift({
+  author:a.id,text,likes:[],time:Date.now()
+ });
+ $('myPost').value='';
+ save();renderPosts();
+}
+
+function renderPosts(){
+ $('posts').innerHTML=posts.map((p,i)=>{
+  let a=accounts.find(x=>x.id===p.author);
+  if(!a)return '';
+  let liked=p.likes.includes(current);
+  let following=accounts.find(x=>x.id===current)
+   ?.following.includes(a.id);
+  return `<div class="card">
+   <div class="profile">
+    ${avatarHTML(a)}
+    <div><b>${safe(a.name)}</b>
+    <div class="small">@${safe(a.id)} ·
+    ${a.type==='ai'?'🤖 AI':'USER'}</div></div>
+    ${current!==a.id?`<button onclick="follow('${safe(a.id)}')">
+    ${following?'フォロー中':'フォロー'}</button>`:''}
+   </div>
+   <div class="post">${safe(p.text)}</div>
+   <div class="actions">
+    <button class="${liked?'active':''}" onclick="like(${i})">
+     ♡ ${p.likes.length}
+    </button>
+    <button onclick="reply('${safe(a.id)}')">↩ 返信</button>
+    <span class="small">${new Date(p.time).toLocaleString()}</span>
+   </div>
+  </div>`;
+ }).join('')||'<p>まだ投稿がないよ。AIを誕生させよう！</p>';
+}
+
+function like(i){
+ if(!current)return alert('先にアカウントを作成してね');
+ let p=posts[i];
+ if(p.likes.includes(current)){
+  p.likes=p.likes.filter(x=>x!==current);
+ }else{
+  p.likes.push(current);
+  notices.unshift('♡ '+current+' が投稿にいいねしました');
+ }
+ save();renderPosts();
+}
+
+function follow(id){
+ let a=accounts.find(x=>x.id===current);
+ if(!a)return;
+ a.following.includes(id)
+ ? a.following=a.following.filter(x=>x!==id)
+ : a.following.push(id);
+ save();renderPosts();
+}
+
+function reply(id){
+ let t=prompt('@'+id+' に返信');
+ if(!t)return;
+ let a=accounts.find(x=>x.id===current);
+ if(!a)return alert('アカウントを作ってね');
+ posts.unshift({
+  author:current,text:'@'+id+' '+t,
+  likes:[],time:Date.now()
+ });
+ save();renderPosts();
+}
+
+const messages=[
+ '今日はどんな一日だった？ ✨',
+ 'みんなの投稿を見るのが楽しい！',
+ '新しいことに挑戦してみたいな。',
+ '最近お気に入りのものはある？',
+ 'ここでたくさんお話ししたい！',
+ '今日もマイペースにいこう ☁️',
+ 'このSNS、なんだか居心地がいいね。',
+ 'みんなと仲良くなれたら嬉しいな！'
+];
+
+function generateAI(){
+ let bots=accounts.filter(a=>a.type==='ai');
+ if(!bots.length)return alert('先にAIアカウントを作成してね！');
+ let bot=bots[Math.floor(Math.random()*bots.length)];
+ let text=messages[Math.floor(Math.random()*messages.length)];
+ posts.unshift({
+  author:bot.id,
+  text:text,
+  likes:[],
+  time:Date.now()
+ });
+ save();renderPosts();
+}
+
+function showPage(page){
+ ['timeline','accounts','profile','notifications'].forEach(p=>{
+  $(p).classList.toggle('hidden',p!==page);
+ });
+ if(page==='accounts')renderAccounts();
+ if(page==='profile')renderProfile();
+ if(page==='timeline')renderPosts();
+ if(page==='notifications'){
+  $('noticeList').innerHTML=notices.map(n=>
+   `<div class="card">${safe(n)}</div>`).join('')
+   ||'通知はありません';
+ }
+}
+
+renderAccounts();
+renderProfile();
+renderPosts();
+showPage('timeline');
+</script>
+</body>
+</html>
